@@ -1,5 +1,5 @@
 // The local puzzle library: SudokuPad puzzles the owner keeps in $ZEN_PLUGIN_DATA/library/, in any
-// subfolders. A `<name>.json` file is { id, source, collection?, number?, title?, author?, video?, link? }
+// subfolders. A `<name>.json` file is { id, source, collection?, number?, title?, author?, video?, link?, rules? }
 // (only id and source are required); a `<name>.txt` file holds just a source, and its id is its name.
 // Dot files and folders are skipped; links that point outside the library, unreadable or invalid files
 // are reported as errors and never stop the listing. Without ZEN_PLUGIN_DATA (Claude Desktop, say) the
@@ -20,6 +20,11 @@ const strings = (v: unknown): string[] | undefined => {
   if (!Array.isArray(v)) return undefined;
   const values = [...new Set(v.filter((s): s is string => typeof s === 'string').map(s => s.trim().slice(0, 60)).filter(Boolean))].slice(0, 30);
   return values.length ? values : undefined;
+};
+/** Rule text: a string or a list of paragraphs, each at most 4000 characters, at most 20 of them. */
+const ruleText = (v: unknown): string[] | undefined => {
+  const list = (typeof v === 'string' ? [v] : Array.isArray(v) ? v : []).filter((s): s is string => typeof s === 'string').map(s => s.trim().slice(0, 4000)).filter(Boolean).slice(0, 20);
+  return list.length ? list : undefined;
 };
 const natural = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
@@ -80,7 +85,7 @@ export function readLibrary(root: string = libraryRoot()): Library {
         video: field(x.video), link: field(x.link),
         difficulty: DIFFICULTIES.find(d => d === field(x.difficulty)?.toLowerCase()),
         variants: strings(x.variants ?? (typeof x.variant === 'string' ? [x.variant] : undefined))?.map(v => v.toLowerCase()).filter((v): v is Variant => VARIANTS.includes(v as Variant)),
-        tags: strings(x.tags),
+        tags: strings(x.tags), rules: ruleText(x.rules),
       };
       if (entry.video && !/^https:\/\//.test(entry.video)) entry.video = undefined;
       if (entry.link && !/^https:\/\//.test(entry.link)) entry.link = undefined;

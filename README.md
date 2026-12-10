@@ -102,6 +102,8 @@ Put each puzzle in any subfolder as
 - `<name>.json`: `{"id": "…", "source": "…", "collection": "…", "number": "…", "title": "…", "author": "…", "video": "https://…", "link": "https://…"}`;
   only `id` (letters, digits, `.`, `_`, `-`) and `source` are required. Optional filters use `difficulty`
   (`easy`, `medium`, `hard`) and `variants` (e.g. `["killer", "sandwich"]`). Optional `tags` are searchable.
+  Optional `rules` (a string, or a list of paragraphs) are shown when the source has no rule text of its own,
+  as older SudokuPad short links often don't; the source's own rules always win.
   Missing or unrecognized metadata is unclassified; or
 - `<name>.txt`: just a source; its id is the file name.
 

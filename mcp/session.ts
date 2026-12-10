@@ -24,8 +24,8 @@ export function rememberImport(id: string, source: string): boolean {
 
 /** The library entry's puzzle, or why it cannot be opened. */
 export function libraryPuzzle(entry: LibraryEntry): Puzzle | string {
-  const { id, collection, number, title, author, video, difficulty, variants, tags } = entry;
-  const p = padPuzzle(entry.source, { id, collection, number, title, author, video, difficulty, variants, tags });
+  const { id, collection, number, title, author, video, difficulty, variants, tags, rules } = entry;
+  const p = padPuzzle(entry.source, { id, collection, number, title, author, video, difficulty, variants, tags, rules });
   if (typeof p !== 'string') sources.set(p.id, entry.source);
   return p;
 }

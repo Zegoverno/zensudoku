@@ -59,7 +59,7 @@ export interface Puzzle extends Rules {
   library?: LibraryInfo;
 }
 /** What the local library says about a puzzle (core/library.ts reads it). */
-export interface LibraryInfo { id: string; collection?: string; number?: string; title?: string; author?: string; video?: string; difficulty?: Difficulty; variants?: readonly Variant[]; tags?: readonly string[] }
+export interface LibraryInfo { id: string; collection?: string; number?: string; title?: string; author?: string; video?: string; difficulty?: Difficulty; variants?: readonly Variant[]; tags?: readonly string[]; /** Rule text for a source that carries none (old SudokuPad short links). */ rules?: readonly string[] }
 
 const NO_LINES: (number | null)[] = Array(9).fill(null);
 export const CLASSIC: Rules = { variant: 'classic', cages: [], thermometers: [], rowSandwich: NO_LINES, colSandwich: NO_LINES, consecutive: [] };
@@ -414,7 +414,7 @@ export function padPuzzle(source: string, library?: LibraryInfo): Puzzle | strin
   const solution = pad.solution ? pad.solution.map(n => Math.max(0, n)) : [];
   const p: Puzzle = {
     ...CLASSIC, variant: 'sudokupad', id, name, difficulty: null, rating: author ? `By ${author}.` : 'Imported from SudokuPad.',
-    givens: pad.givens, solution, pad: { ...pad, author, title: library?.title || pad.title, video: library?.video && /^https:\/\//.test(library.video) ? library.video : pad.video },
+    givens: pad.givens, solution, pad: { ...pad, author, title: library?.title || pad.title, rules: pad.rules.length ? pad.rules : [...(library?.rules ?? [])], video: library?.video && /^https:\/\//.test(library.video) ? library.video : pad.video },
     library,
   };
   if (registry.size > 2000) registry.clear();
