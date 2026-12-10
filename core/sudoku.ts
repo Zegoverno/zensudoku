@@ -88,6 +88,8 @@ function units(p: Rules): Unit[] {
 }
 const unitCache = new WeakMap<object, Unit[]>();
 const unitsOf = (p: Rules) => { let u = unitCache.get(p); if (!u) unitCache.set(p, u = units(p)); return u; };
+/** Every unit of the puzzle that holds a digit once (rows, columns, boxes, regions, cages), cached. */
+export const ruleUnits = (p: Rules): { cells: number[] }[] => unitsOf(p);
 
 /** Can `k` more distinct numbers from `pool` bring `have` to exactly `target`? */
 function reachable(have: number, k: number, pool: number[], target: number): boolean {
@@ -95,6 +97,39 @@ function reachable(have: number, k: number, pool: number[], target: number): boo
   const s = [...pool].sort((a, b) => a - b);
   const lo = s.slice(0, k).reduce((a, b) => a + b, 0), hi = s.slice(s.length - k).reduce((a, b) => a + b, 0);
   return have + lo <= target && have + hi >= target;
+}
+
+/** One sandwich clue as the played cells of its row or column in reading order. `n` is the biggest digit. */
+export interface SandwichLine { sum: number; cells: number[]; name: string; n: number }
+const lineCache = new WeakMap<object, SandwichLine[]>();
+/** Every sandwich clue of a puzzle, built-in (row and column clues) or SudokuPad (the drawn clues). */
+export function sandwichLinesOf(p: Rules): SandwichLine[] {
+  let out = lineCache.get(p);
+  if (!out) {
+    out = [];
+    p.rowSandwich.forEach((s, k) => { if (s != null) out!.push({ sum: s, cells: row(k), name: `row ${k + 1}`, n: 9 }); });
+    p.colSandwich.forEach((s, k) => { if (s != null) out!.push({ sum: s, cells: col(k), name: `column ${k + 1}`, n: 9 }); });
+    const pad = p.pad;
+    for (const l of pad?.sandwichLines ?? []) {
+      const [r0, c0] = pad!.origin, first = l.cells[0] ?? 0, across = l.cells.length > 1 && l.cells[1] - l.cells[0] === 1;
+      out.push({ sum: l.sum, cells: l.cells, n: pad!.digits,
+        name: across ? `row ${Math.floor(first / pad!.cols) - r0 + 1}` : `column ${first % pad!.cols - c0 + 1}` });
+    }
+    lineCache.set(p, out);
+  }
+  return out;
+}
+/** The one sandwich check, for built-in and SudokuPad lines: once the line holds one 1 and one n, can the cells
+ *  between them still add up to `s`? Null while it can (or while the 1 and n are not both placed once). */
+function sandwichViolation(cells: number[], line: number[], s: number, name: string, n: number): Violation | null {
+  const ones = line.filter(i => cells[i] === 1), tops = line.filter(i => cells[i] === n);
+  if (ones.length !== 1 || tops.length !== 1) return null;
+  const a = line.indexOf(ones[0]), b = line.indexOf(tops[0]);
+  const between = line.slice(Math.min(a, b) + 1, Math.max(a, b));
+  const filled = between.filter(i => cells[i]);
+  const pool = Array.from({ length: Math.max(0, n - 2) }, (_, k) => k + 2).filter(d => !line.some(i => cells[i] === d));
+  if (reachable(filled.reduce((x, i) => x + cells[i], 0), between.length - filled.length, pool, s)) return null;
+  return { rule: 'sandwich', cells: [ones[0], ...between, tops[0]], message: `The sandwich between the 1 and ${n} in ${name} cannot add up to ${s}.` };
 }
 
 /** Every broken rule on the board; blanks never break anything on their own. */
@@ -112,19 +147,10 @@ export function violations(cells: number[], p: Rules = CLASSIC): Violation[] {
     if (!reachable(have, c.cells.length - filled.length, pool, c.sum))
       out.push({ rule: 'cage', cells: c.cells, message: `The cage at ${rc(Math.min(...c.cells))} cannot add up to ${c.sum}.` });
   }
-  const lines: [string, number[][], (number | null)[]][] = [['row', Array.from({ length: 9 }, (_, k) => row(k)), p.rowSandwich], ['column', Array.from({ length: 9 }, (_, k) => col(k)), p.colSandwich]];
-  for (const [name, all, clues] of lines) all.forEach((line, k) => {
-    const s = clues[k];
-    if (s == null) return;
-    const ones = line.filter(i => cells[i] === 1), nines = line.filter(i => cells[i] === 9);
-    if (ones.length !== 1 || nines.length !== 1) return;
-    const a = line.indexOf(ones[0]), b = line.indexOf(nines[0]);
-    const between = line.slice(Math.min(a, b) + 1, Math.max(a, b));
-    const filled = between.filter(i => cells[i]);
-    const pool = [2, 3, 4, 5, 6, 7, 8].filter(n => !line.some(i => cells[i] === n));
-    if (!reachable(filled.reduce((x, i) => x + cells[i], 0), between.length - filled.length, pool, s))
-      out.push({ rule: 'sandwich', cells: [ones[0], ...between, nines[0]], message: `The sandwich between the 1 and 9 in ${name} ${k + 1} cannot add up to ${s}.` });
-  });
+  for (const l of sandwichLinesOf(p)) {
+    const v = sandwichViolation(cells, l.cells, l.sum, l.name, l.n);
+    if (v) out.push(v);
+  }
   for (const t of p.thermometers) for (let a = 0; a < t.length; a++) {
     const va = cells[t[a]];
     if (!va) continue;
@@ -169,7 +195,10 @@ export const complete = (cells: number[], p: Rules = CLASSIC) => verdict(cells, 
 // SudokuPad classic-geometry heuristic when additional rules are written out.
 export function playVerdict(cells: number[], p: Puzzle): Verdict {
   const result = verdict(cells, p), pad = p.pad;
-  if (result !== 'solved' || !pad) return result;
+  if (!pad) return result;
+  // A puzzle whose only rules are classic ones and sandwich sums is fully checked here (the sums are violations).
+  if (result === 'full' && !pad.solution && pad.sandwichOnly && pad.sandwichLines.length) return 'solved';
+  if (result !== 'solved') return result;
   if (pad.solution) return pad.active.some(i => pad.solution![i] < 0) ? (verdict(cells, { ...p, pad: { ...pad, solution: null } }) === 'open' ? 'open' : 'full') : 'solved';
   return pad.rules.every(rule => /^(normal|standard|classic) sudoku rules apply\.?$/i.test(rule.trim())) ? 'solved' : 'full';
 }

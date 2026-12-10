@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { comboFits, digitsIn, killerCombos, sandwichSets } from '../core/calc.ts';
+  import { canFill, digitsIn, killerCombos, sandwichSets } from '../core/calc.ts';
+  import type { Puzzle } from '../core/sudoku.ts';
 
   let { digits = 9, cell = '', cage = null }: {
-    digits?: number; cell?: string; cage?: { sum: number; size: number; placed: number[] } | null;
+    digits?: number; cell?: string; cage?: { sum: number; size: number; cells: number[]; board: number[]; puzzle: Puzzle } | null;
   } = $props();
   let sum = $state<number | undefined>(17), size = $state<number | undefined>(3);
   let include = $state(''), exclude = $state('');
@@ -10,6 +11,7 @@
   const combos = $derived(killerCombos(sum ?? NaN, size ?? NaN, { digits, must: digitsIn(include), mustNot: digitsIn(exclude) }));
   const selected = $derived(cage ? killerCombos(cage.sum, cage.size, { digits }) : []);
   const sets = $derived(sandwichSets(sandwich ?? NaN, digits));
+  const placed = $derived(cage ? cage.cells.map(i => cage.board[i]).filter(Boolean) : []);
   const print = (set: number[]) => set.length ? set.join(' + ') : 'Empty';
 </script>
 
@@ -18,10 +20,10 @@
     <h2>Selected cage</h2>
     {#if cage}
       <p>{cell} · {cage.sum} in {cage.size} {cage.size === 1 ? 'cell' : 'cells'}</p>
-      <p>Placed: {cage.placed.join(', ') || 'none'}. Crossed-out combinations cannot contain all placed digits.</p>
+      <p>Placed: {placed.join(', ') || 'none'}. Crossed-out combinations cannot fill the cage: they miss a placed digit, or a cell is left with no digit it can take.</p>
       <ul class="sets">
         {#each selected as set}
-          <li>{#if comboFits(set, cage.placed)}{print(set)}{:else}<s aria-label={print(set) + ' (impossible)'}>{print(set)}</s>{/if}</li>
+          <li>{#if canFill(set, cage.cells, cage.board, cage.puzzle)}{print(set)}{:else}<s aria-label={print(set) + ' (impossible)'}>{print(set)}</s>{/if}</li>
         {:else}<li>No combinations.</li>{/each}
       </ul>
     {:else}

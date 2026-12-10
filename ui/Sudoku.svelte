@@ -4,7 +4,7 @@
   import type { Snapshot } from './adapters.ts';
   import { CATALOG, CUSTOM_PREFIX, VARIANT_LABEL, VARIANT_RULE, clueList, customPuzzle, filtered, findPuzzle, gridText, hintable, padPuzzle, related, chessRelated, playVerdict, violations } from '../core/sudoku.ts';
   import type { Puzzle } from '../core/sudoku.ts';
-  import { COLORS, MODES, addToSelection, choose, effectiveMode, enter, erase, hasNoteOnAll, isDone, next, notesOf, peekBoard, puzzleOf, redo, restart, select as selectCell, selectAll, setAutoClear, setColor, toggleNote, toggleSelection, undo } from '../core/sudoku-game.ts';
+  import { COLORS, MODES, addToSelection, choose, effectiveMode, enter, erase, hasNoteOnAll, isClueDone, isDone, next, notesOf, peekBoard, puzzleOf, redo, restart, select as selectCell, selectAll, setAutoClear, setColor, toggleDone, toggleNote, toggleSelection, undo } from '../core/sudoku-game.ts';
   import { formatTime } from '../core/play-time.ts';
   import type { Mode } from '../core/sudoku-game.ts';
   import { hint as nextHint } from '../core/hint.ts';
@@ -16,7 +16,7 @@
   import { hintLesson, variantLessons } from '../core/learning.ts';
   import Helper from './Helper.svelte';
   import ClueCalc from './ClueCalc.svelte';
-  import { cageOf, sumCages } from '../core/calc.ts';
+  import { cageOf, canFill, killerCombos, sandwichOptions, sumCages } from '../core/calc.ts';
   import LibraryPicker from './LibraryPicker.svelte';
   import type { LibraryItem, LibraryList, LibrarySource } from './adapters.ts';
   import { typing } from './keys.ts';
@@ -43,7 +43,9 @@
   const lessonLinks = $derived(variantLessons(puzzle).filter(id => titles.has(id)));
   const board = $derived(peekBoard(game));
   const selectedCage = $derived(cageOf(puzzle, board.selected));
-  const helperCage = $derived(selectedCage ? { sum: selectedCage.sum, size: selectedCage.cells.length, placed: selectedCage.cells.map(i => board.cells[i]).filter(Boolean) } : null);
+  const helperCage = $derived(selectedCage ? { sum: selectedCage.sum, size: selectedCage.cells.length, cells: selectedCage.cells, board: board.cells, puzzle } : null);
+  const doneKeys = $derived(new Set(board.done ?? []));
+  function markDone(key: string) { if (toggleDone(game, key)) save(); }
   function toggleAutoClear() { setAutoClear(game, !game.autoClear); save(); }
   const rules = $derived(violations(board.cells, puzzle));
   const bad = $derived(new Set(rules.flatMap(v => v.cells)));
@@ -376,7 +378,8 @@
 {/snippet}
 
 {#snippet cageCalc(c: typeof cages[number], x: number, y: number)}
-  <ClueCalc sum={c.sum} digits={digitsOf(puzzle)} size={c.cells.length} placed={c.cells.map(i => board.cells[i]).filter(Boolean)}
+  <ClueCalc sum={c.sum} digits={digitsOf(puzzle)} size={c.cells.length} done={doneKeys.has(`cage:${c.cells[0]}`)} ontoggle={() => markDone(`cage:${c.cells[0]}`)}
+    options={() => [{ length: c.cells.length, sets: killerCombos(c.sum, c.cells.length, { digits: digitsOf(puzzle) }).filter(set => canFill(set, c.cells, board.cells, puzzle)) }]}
     label={`Killer cage sum ${c.sum} in ${c.cells.length} cells`} style={clueTarget(x, y, .49, .43)} />
 {/snippet}
 
@@ -432,16 +435,21 @@
         {@const at = c.cells[0]}
         {@render cageCalc(c, at % width + .25, Math.floor(at / width) + .21)}
       {/each}
-      {#each sp.sandwichClues as t}
-        <ClueCalc sum={Number(t.text)} digits={sp.digits} label={`Sandwich sum ${Number(t.text)}`} style={clueTarget(t.x, t.y, .79, .79)} />
+      {#each sp.sandwichClues as t, k}
+        {@const line = sp.sandwichLines[k].cells}
+        {@const key = `sw:${t.x},${t.y}`}
+        <ClueCalc sum={Number(t.text)} digits={sp.digits} label={`Sandwich sum ${Number(t.text)}`} style={clueTarget(t.x, t.y, .79, .79)}
+          done={doneKeys.has(key)} ontoggle={() => markDone(key)} options={() => sandwichOptions(Number(t.text), line, board.cells, puzzle, sp.digits)} />
       {/each}
       {#each activeCellsList as i}{@render cell(i)}{/each}
     </div>
   {:else}
   <div class="frame" class:sandwich={hasSandwich} class:littlekiller={puzzle.variant === 'littlekiller'}>
     {#if hasSandwich}
-      <div class="cluecols">{#each puzzle.colSandwich as s, k}{#if s == null}<span></span>{:else}<ClueCalc sum={s} digits={digitsOf(puzzle)} label={`Column ${k + 1} sandwich sum ${s}`} />{/if}{/each}</div>
-      <div class="cluerows">{#each puzzle.rowSandwich as s, k}{#if s == null}<span></span>{:else}<ClueCalc sum={s} digits={digitsOf(puzzle)} label={`Row ${k + 1} sandwich sum ${s}`} />{/if}{/each}</div>
+      <div class="cluecols">{#each puzzle.colSandwich as s, k}{#if s == null}<span></span>{:else}<ClueCalc sum={s} digits={digitsOf(puzzle)} label={`Column ${k + 1} sandwich sum ${s}`}
+        done={doneKeys.has(`col:${k}`)} ontoggle={() => markDone(`col:${k}`)} options={() => sandwichOptions(s, Array.from({ length: 9 }, (_, r) => r * 9 + k), board.cells, puzzle)} />{/if}{/each}</div>
+      <div class="cluerows">{#each puzzle.rowSandwich as s, k}{#if s == null}<span></span>{:else}<ClueCalc sum={s} digits={digitsOf(puzzle)} label={`Row ${k + 1} sandwich sum ${s}`}
+        done={doneKeys.has(`row:${k}`)} ontoggle={() => markDone(`row:${k}`)} options={() => sandwichOptions(s, Array.from({ length: 9 }, (_, c) => k * 9 + c), board.cells, puzzle)} />{/if}{/each}</div>
     {/if}
     <div class="gridbox">
       <div class="grid" role="group" aria-label="Sudoku board" bind:this={grid}>

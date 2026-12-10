@@ -367,6 +367,37 @@ try {
   await page.keyboard.press('Escape');
   await sandwichResults.waitFor({ state: 'hidden' });
 
+  // A clue can be marked done (dimmed, saved with the board) and the popup hides sets the board rules out.
+  await sandwich.blur();
+  await sandwich.focus();
+  await sandwichResults.waitFor();
+  await sandwichResults.getByRole('button', { name: 'Mark done' }).click();
+  await sandwichResults.getByRole('button', { name: 'Not done' }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Sandwich sum 5 (done)' }).count(), 1);
+  assert.match(await page.getByRole('button', { name: 'Sandwich sum 5 (done)' }).evaluate(el => getComputedStyle(el).backgroundColor), /^(rgba|color)\(/);
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await page.getByTestId('pad-drawing').waitFor();
+  const doneClue = page.getByRole('button', { name: 'Sandwich sum 5 (done)' });
+  assert.equal(await doneClue.count(), 1);
+  await doneClue.focus();
+  await sandwichResults.waitFor();
+  await sandwichResults.getByRole('button', { name: 'Not done' }).click();
+  await sandwichResults.getByRole('button', { name: 'Mark done' }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Sandwich sum 5 (done)' }).count(), 0);
+  await page.keyboard.press('Escape');
+  await page.locator('[data-cell="0"]').click();
+  await page.keyboard.press('v');
+  await page.keyboard.press('1');
+  await page.locator('[data-cell="36"]').click(); // the clue sits above column 1: the 1 and the 9 go in it, three cells apart
+  await page.keyboard.press('9');
+  assert.equal(await page.locator('[data-cell="36"]').getAttribute('data-value'), '9');
+  await page.getByRole('button', { name: 'Sandwich sum 5' }).focus();
+  await sandwichResults.waitFor();
+  assert.match(await sandwichResults.textContent(), /No digit combinations/); // the 1 and the 9 leave three cells between: no 2 + 3
+  assert.doesNotMatch(await sandwichResults.textContent(), /2 \+ 3/);
+  await page.keyboard.press('Escape');
+
   await page.getByRole('button', { name: 'Puzzles' }).click();
   await page.locator('[data-id="example-classic"]').click();
   await page.setViewportSize({ width: 430, height: 1000 });
@@ -686,7 +717,7 @@ try {
   await variantGuide.waitFor({ state: 'hidden' });
 
   // Inline clue popover and helper on a phone, in the MCP board.
-  const cageSource = TINY.replace("ca:[", "ca:[{ce:[[0,2],[0,3]],v:5},").replace("Normal sudoku rules apply.", "Killer cage digits sum to the total and may not repeat.");
+  const cageSource = TINY.replace("ca:[", "ca:[{ce:[[2,1],[3,1]],v:5},").replace("Normal sudoku rules apply.", "Killer cage digits sum to the total and may not repeat.");
   const openedCage = await mcp.callTool({ name: 'zensudoku_new', arguments: { puzzle: cageSource } });
   assert.ok(!openedCage.isError);
   const live = page => page.exposeFunction('liveTools', params => mcp.callTool(params));
@@ -708,7 +739,9 @@ try {
   const cageResults = liveBoard.locator('[data-testid=clue-results]:popover-open');
   await cageClue.tap();
   await cageResults.waitFor();
-  assert.match(await cageResults.textContent(), /1 \+ 4.*2 \+ 3/s);
+  // R3C2 and R4C2 hold a 2 in their row and column, so 2 + 3 is ruled out and only 1 + 4 stays.
+  assert.match(await cageResults.textContent(), /1 \+ 4/);
+  assert.doesNotMatch(await cageResults.textContent(), /2 \+ 3/);
   await shot(boardPage, 'contextual-phone-390-dark');
   await boardPage.evaluate(() => window.setContext({ theme: 'light', styles: undefined }));
   await liveBoard.locator('html[data-theme=light]').waitFor();
@@ -735,13 +768,15 @@ try {
   await learnDialog.getByRole('button', { name: 'Close handbook' }).tap();
   await learnDialog.waitFor({ state: 'hidden' });
   await boardPage.evaluate(() => { window.ignoreReports = false; });
-  await liveBoard.locator('[data-cell="2"]').tap();
+  await liveBoard.locator('[data-cell="9"]').tap();
   const selected = panel.getByTestId('selected-cage');
-  await selected.getByText('R1C3 · 5 in 2 cells').waitFor();
+  await selected.getByText('R3C2 · 5 in 2 cells').waitFor();
+  // Nothing placed yet: 2 + 3 is already crossed out (both cells see a 2), 1 + 4 stays.
+  assert.equal(await selected.locator('s').textContent(), '2 + 3');
+  assert.match(await selected.textContent(), /1 \+ 4/);
   await liveBoard.getByRole('button', { name: 'Place 3' }).tap();
-  await selected.locator('s').waitFor();
-  assert.equal(await selected.locator('s').textContent(), '1 + 4');
-  assert.match(await selected.textContent(), /2 \+ 3/);
+  await selected.locator('s').nth(1).waitFor();
+  assert.deepEqual(await selected.locator('s').allTextContents(), ['1 + 4', '2 + 3']); // a 3 placed: neither set can hold it
   const killer = panel.getByRole('list', { name: 'Killer combinations' });
   await panel.getByLabel('Cage sum').fill('5');
   await panel.getByLabel('Cell count').fill('2');
@@ -755,8 +790,8 @@ try {
   await panel.getByRole('heading', { name: '2 digits', exact: true }).waitFor();
   assert.equal(await liveBoard.locator('html').evaluate(el => el.scrollWidth <= el.clientWidth), true);
 
-  await liveBoard.locator('[data-cell="2"]').press('ArrowLeft');
-  await selected.getByText(/R1C2 is not in a numbered cage/).waitFor();
+  await liveBoard.locator('[data-cell="9"]').press('ArrowLeft');
+  await selected.getByText(/R3C1 is not in a numbered cage/).waitFor();
   await mcp.callTool({ name: 'zensudoku_new', arguments: {} });
   await boardPage.evaluate(() => window.sendResult({ puzzleId: 'example-classic' }));
   await liveBoard.locator('.grid:not(.pad)').waitFor();
