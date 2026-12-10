@@ -34,6 +34,8 @@ export interface Game {
   boards: Record<string, Board>;
   /** Placing a digit removes it from the notes of the cells that see it (on by default). */
   autoClear: boolean;
+  /** The clue calculators hide digit sets the placed digits rule out (off by default: that is part of solving). */
+  ruleOut: boolean;
   /** Not saved: lasts while the page is open. */
   history: Record<string, History>;
 }
@@ -48,7 +50,7 @@ export function blankBoard(p: Puzzle): Board {
 const isBlank = (b: Pick<Board, 'cells' | 'corner' | 'center' | 'colors'>, p: Puzzle) => b.cells.every((n, i) => n === p.givens[i]) && !b.corner.some(Boolean) && !b.center.some(Boolean) && !b.colors.some(Boolean);
 
 export function newGame(p: Puzzle = CATALOG[0]): Game {
-  return { puzzleId: p.id, mode: 'value', variant: 'all', difficulty: 'all', autoClear: true, boards: { [p.id]: blankBoard(p) }, history: {} };
+  return { puzzleId: p.id, mode: 'value', variant: 'all', difficulty: 'all', autoClear: true, ruleOut: false, boards: { [p.id]: blankBoard(p) }, history: {} };
 }
 export const puzzleOf = (g: Game): Puzzle => findPuzzle(g.puzzleId) ?? CATALOG[0];
 export function boardOf(g: Game): Board {
@@ -173,6 +175,7 @@ export function place(g: Game, n: number): boolean {
 }
 /** Turns clearing notes on placement on or off. */
 export function setAutoClear(g: Game, on: boolean): void { g.autoClear = on; }
+export function setRuleOut(g: Game, on: boolean): void { g.ruleOut = on; }
 /** Toggles a note across the selection: when every empty, non-given selected cell has it, it leaves them all; else it goes on all. */
 export function toggleNote(g: Game, kind: 'corner' | 'center', n: number): boolean {
   if (!(Number.isInteger(n) && n >= 1 && n <= digitsOf(puzzleOf(g)))) return false;
@@ -255,7 +258,7 @@ export function serialize(g: Game): string {
     const p = findPuzzle(id);
     if (p && (id === g.puzzleId || b.play.solved || b.play.elapsedMs || b.done?.length || !isBlank(b, p))) boards[id] = b;
   }
-  return JSON.stringify({ version: 1, puzzleId: g.puzzleId, mode: g.mode, variant: g.variant, difficulty: g.difficulty, autoClear: g.autoClear, boards });
+  return JSON.stringify({ version: 1, puzzleId: g.puzzleId, mode: g.mode, variant: g.variant, difficulty: g.difficulty, autoClear: g.autoClear, ruleOut: g.ruleOut, boards });
 }
 
 const ints = (a: unknown, max: number, length: number): a is number[] =>
@@ -292,6 +295,7 @@ export function restore(raw: string | null): Game | null {
     const g: Game = {
       puzzleId: '', boards, history: {},
       autoClear: s.autoClear !== false,
+      ruleOut: s.ruleOut === true,
       mode: MODES.includes(s.mode) ? s.mode : 'value',
       variant: s.variant === 'all' || VARIANTS.includes(s.variant) ? s.variant : 'all',
       difficulty: s.difficulty === 'all' || DIFFICULTIES.includes(s.difficulty) ? s.difficulty : 'all',

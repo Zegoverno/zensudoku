@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { CATALOG } from './sudoku.ts';
 import type { Puzzle } from './sudoku.ts';
 import { seedId as legacyId, seedPuzzle as legacyPuzzle, transformed as puzzle } from './__tests__/fixtures.ts';
-import { MAX_HISTORY, STORAGE_KEY, addToSelection, effectiveMode, hasNoteOnAll, selectAll, toggleSelection, seenBy, setAutoClear, blankBoard, boardOf, choose, enter, erase, isDone, load, newGame, next, notesOf, peekBoard, place, puzzleOf, redo, reset, restore, select, serialize, setColor, setFilters, toggleNote, undo } from './sudoku-game.ts';
+import { MAX_HISTORY, STORAGE_KEY, addToSelection, effectiveMode, hasNoteOnAll, selectAll, toggleSelection, seenBy, setAutoClear, setRuleOut, blankBoard, boardOf, choose, enter, erase, isDone, load, newGame, next, notesOf, peekBoard, place, puzzleOf, redo, reset, restore, select, serialize, setColor, setFilters, toggleNote, undo } from './sudoku-game.ts';
 import type { Game } from './sudoku-game.ts';
 
 /** A game on an entered puzzle (a transformed copy of the example), so the catalog may grow freely. */
@@ -152,6 +152,15 @@ describe('clearing notes automatically', () => {
     expect(restore(serialize(g))!.autoClear).toBe(true);
     const old = JSON.parse(serialize(g)); delete old.autoClear;
     expect(restore(JSON.stringify(old))!.autoClear).toBe(true);
+  });
+
+  it('hides ruled-out clue combinations only when asked, and remembers it', () => {
+    const g = newGame();
+    expect(g.ruleOut).toBe(false);
+    setRuleOut(g, true);
+    expect(restore(serialize(g))!.ruleOut).toBe(true);
+    const old = JSON.parse(serialize(g)); delete old.ruleOut;
+    expect(restore(JSON.stringify(old))!.ruleOut).toBe(false);
   });
   it('erasing, notes and colors never clear other cells', () => {
     const g = fresh(), i = emptyCell(g), { peers: [a] } = split(g, i);

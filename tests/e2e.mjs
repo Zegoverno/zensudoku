@@ -394,6 +394,11 @@ try {
   assert.equal(await page.locator('[data-cell="36"]').getAttribute('data-value'), '9');
   await page.getByRole('button', { name: 'Sandwich sum 5' }).focus();
   await sandwichResults.waitFor();
+  assert.match(await sandwichResults.textContent(), /2 \+ 3/); // off by default: every set shows
+  await page.keyboard.press('Escape');
+  await page.getByTestId('rule-out').check();
+  await page.getByRole('button', { name: 'Sandwich sum 5' }).click();
+  await sandwichResults.waitFor();
   assert.match(await sandwichResults.textContent(), /No digit combinations/); // the 1 and the 9 leave three cells between: no 2 + 3
   assert.doesNotMatch(await sandwichResults.textContent(), /2 \+ 3/);
   await page.keyboard.press('Escape');
@@ -737,6 +742,7 @@ try {
   assert.equal(await liveBoard.locator('body').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(27, 28, 25)');
   const cageClue = liveBoard.getByRole('button', { name: 'Killer cage sum 5 in 2 cells' });
   const cageResults = liveBoard.locator('[data-testid=clue-results]:popover-open');
+  await liveBoard.getByTestId('rule-out').check();
   await cageClue.tap();
   await cageResults.waitFor();
   // R3C2 and R4C2 hold a 2 in their row and column, so 2 + 3 is ruled out and only 1 + 4 stays.
