@@ -237,7 +237,7 @@
     }
     if (host.zen && (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'y') { act(redo(game)); return true; }
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'a') { act(selectAll(game)); return true; }
-    const focusKey = /^Digit([1-9])$/.exec(e.code)?.[1];
+    const focusKey = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1];
     if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && focusKey && Number(focusKey) <= digitList.length) { toggleFocus(Number(focusKey)); return true; }
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
     if (e.key === 'Escape' && board.selection.length > 1 && !picking) { select(board.selected, true); return true; }
