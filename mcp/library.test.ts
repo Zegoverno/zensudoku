@@ -9,7 +9,7 @@ import { findPuzzle, libraryPuzzle, openLibrary } from './session.ts';
 
 const lz = ((LZ as unknown as { compressToBase64?: unknown }).compressToBase64 ? LZ : (LZ as unknown as { default: typeof LZ }).default) as typeof LZ;
 const BOXES4 = '[[[0,0],[0,1],[1,0],[1,1]],[[0,2],[0,3],[1,2],[1,3]],[[2,0],[2,1],[3,0],[3,1]],[[2,2],[2,3],[3,2],[3,3]]]';
-const source = (title: string) => 'scl' + lz.compressToBase64(`{ce:[[{v:1},{v:2},,],[,,,{v:2}],[{v:2},,{v:4},],[,,,{v:1}]],re:${BOXES4},ca:[{v:'title: ${title}'}]}`);
+const source = (title: string, rules = '') => 'scl' + lz.compressToBase64(`{ce:[[{v:1},{v:2},,],[,,,{v:2}],[{v:2},,{v:4},],[,,,{v:1}]],re:${BOXES4},ca:[{v:'title: ${title}'}${rules ? `,{v:'rules: ${rules}'}` : ''}]}`);
 
 const data = mkdtempSync(path.join(tmpdir(), 'zensudoku-lib-')), root = path.join(data, 'library');
 const outside = mkdtempSync(path.join(tmpdir(), 'zensudoku-out-'));
@@ -20,6 +20,9 @@ const json = (x: object) => JSON.stringify(x);
 put('book/p10.json', json({ id: 'b-10', collection: 'Book', number: 'P10', title: 'Ten', author: 'Ann', video: 'https://youtu.be/x', source: source('Ten') }));
 put('book/p2.json', json({ id: 'b-2', collection: 'Book', number: 'P2', title: 'Two', source: source('Two') }));
 put('book/p9.json', json({ id: 'b-9', collection: 'Book', number: 'P9', source: source('Nine'), video: 'javascript:alert(1)' }));
+put('zrules/given.json', json({ id: 'r-given', source: source('Bare'), rules: ['Normal sudoku rules apply.', ' Clues outside the grid give sums. '] }));
+put('zrules/own.json', json({ id: 'r-own', source: source('Own', 'The source rules.'), rules: 'Library rules.' }));
+put('zrules/junk.json', json({ id: 'r-junk', source: source('Junk'), rules: [42, '', '  '] }));
 put('alpha/one.txt', source('Plain') + '\n');
 put('alpha/deep/er/x.json', json({ id: 'deep-1', source: source('Deep') }));
 put('.hidden.json', json({ id: 'hidden', source: source('Hidden') }));
@@ -44,7 +47,7 @@ describe('the library', () => {
   it('lists JSON and .txt puzzles in every subfolder, sorted by collection then number in natural order', () => {
     const lib = readLibrary(root);
     expect(lib.available).toBe(true);
-    expect(lib.entries.map(e => e.id)).toEqual(['one', 'deep-1', 'b-2', 'b-9', 'b-10']);
+    expect(lib.entries.map(e => e.id)).toEqual(['one', 'deep-1', 'b-2', 'b-9', 'b-10', 'r-given', 'r-junk', 'r-own']);
     expect(lib.entries.find(e => e.id === 'one')).toMatchObject({ collection: 'alpha', file: 'alpha/one.txt' });
     expect(lib.entries.find(e => e.id === 'b-10')).toMatchObject({ collection: 'Book', number: 'P10', title: 'Ten', author: 'Ann', video: 'https://youtu.be/x' });
     expect(lib.entries.find(e => e.id === 'b-9')!.video).toBeUndefined();
@@ -67,6 +70,13 @@ describe('the library', () => {
     const entry = libraryEntry('b-10', root)!;
     const p = libraryPuzzle(entry);
     expect(typeof p === 'string' ? p : [p.id, p.name, p.pad!.author, p.pad!.video, p.library?.collection]).toEqual(['lib-b-10', 'P10 · Ten', 'Ann', 'https://youtu.be/x', 'Book']);
+  });
+  it('shows library rules only when the source has none of its own', () => {
+    const rules = (id: string) => { const p = libraryPuzzle(libraryEntry(id, root)!); return typeof p === 'string' ? p : p.pad!.rules; };
+    expect(rules('r-given')).toEqual(['Normal sudoku rules apply.', 'Clues outside the grid give sums.']);
+    expect(rules('r-own')).toEqual(['The source rules.']);
+    expect(rules('r-junk')).toEqual([]);
+    expect(libraryEntry('r-junk', root)!.rules).toBeUndefined();
   });
   it('the session finds library puzzles by id through ZEN_PLUGIN_DATA', () => {
     const before = process.env.ZEN_PLUGIN_DATA;
