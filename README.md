@@ -236,12 +236,22 @@ its digit combinations. Built-in sandwich clues and explicitly typed f-puzzles c
 SudokuPad artwork is only recognized when an explicit, unambiguous outside-clue rule and the clue
 position identify a sandwich sum. Other outside numbers remain ordinary artwork.
 
+The popup shows only the sets that can still fill the clue on the current board: every digit placed in the cage
+(or between the 1 and the 9) must be in the set, and the rest of the set must be dealable to the empty cells so that
+no cell gets a digit already placed in its row, column, box or region (a small matching; notes do not count). For a
+sandwich it tries every pair of places the 1 and the 9 can still take. **Mark done** greys a clue, like greying it in
+SudokuPad; the mark is saved with the board and cleared by Restart.
+
+On a SudokuPad puzzle whose rules are only the classic ones plus "outside clues are sandwich sums" (the CtC sandwich
+puzzles), the sums are checked like the built-in ones, so a full grid with no conflict counts as solved even though the
+source has no solution.
+
 Open the collapsible **Sudoku helper** inside the game for the full calculators. It sits beside the
 board on a wide screen and below it on a phone.
 
 - **Selected cage:** a numbered cage shows every distinct-digit set for its sum and size.
-  Sets that cannot contain the digits already entered in the cage are greyed out and crossed
-  out. The helper does not test those sets against other grid constraints.
+  Sets that cannot fill the cage on the board (a placed digit missing from the set, or a cell left with no digit its
+  row, column, box or region allows) are greyed out and crossed out. Other constraints (thermometers, dots) are not tested.
 - **Killer calculator:** enter the sum and cell count; optionally type digits to include or
   exclude. Combinations are unordered sets, not placements.
 - **Sandwich calculator:** enter a sum to see sets grouped by length, from digits 2–8

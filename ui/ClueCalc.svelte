@@ -1,23 +1,25 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
-  import { killerCombos, comboFits, sandwichSets } from '../core/calc.ts';
+  import { killerCombos, sandwichSets } from '../core/calc.ts';
 
-  let { sum, digits, size, placed = [], label, style }: {
-    sum: number; digits: number; size?: number; placed?: number[]; label: string; style?: string;
+  /** `options` gives the digit sets still possible on the board (grouped by length); without it every set shows.
+   *  `done` greys the clue; `ontoggle` marks it done or not (the popup has the button). */
+  let { sum, digits, size, options, label, style, done = false, ontoggle }: {
+    sum: number; digits: number; size?: number; options?: () => { length: number; sets: number[][] }[]; label: string; style?: string;
+    done?: boolean; ontoggle?: () => void;
   } = $props();
   const id = $props.id();
   let trigger: HTMLButtonElement, popup: HTMLElement;
   let visible = $state(false);
-  let hovered = false, focused = false, pinned = false;
+  let hovered = false, focused = false, pinned = false, inside = false;
   let leave: ReturnType<typeof setTimeout> | undefined;
   onDestroy(() => clearTimeout(leave));
 
   function hover() { clearTimeout(leave); hovered = true; void sync(); }
   function unhover() { leave = setTimeout(() => { hovered = false; void sync(); }, 120); }
 
-  const groups = $derived(size === undefined ? sandwichSets(sum, digits) : [{
-    length: size, sets: killerCombos(sum, size, { digits }).filter(set => comboFits(set, placed)),
-  }]);
+  // Worked out only while the popup is open: every clue of a board would otherwise match on each change.
+  const groups = $derived(!visible ? [] : options ? options() : size === undefined ? sandwichSets(sum, digits) : [{ length: size, sets: killerCombos(sum, size, { digits }) }]);
 
   async function sync() {
     visible = hovered || focused || pinned;
@@ -48,17 +50,20 @@
 </script>
 
 <svelte:window onpointerdown={outside} onkeydown={escape} onresize={position} onscrollcapture={position} />
-<button type="button" class:positioned={!!style} {style} bind:this={trigger} data-testid="clue-calculator"
-  aria-label={label} aria-expanded={visible} aria-controls={id} aria-describedby={visible ? id : undefined}
+<button type="button" class:positioned={!!style} class:done {style} bind:this={trigger} data-testid="clue-calculator"
+  aria-label={done ? `${label} (done)` : label} aria-expanded={visible} aria-controls={id} aria-describedby={visible ? id : undefined}
   onpointerenter={e => { if (e.pointerType === 'mouse') hover(); }}
   onpointerleave={e => { if (e.pointerType === 'mouse') unhover(); }}
   onfocus={() => { focused = trigger.matches(':focus-visible'); void sync(); }}
-  onblur={() => { focused = pinned = false; void sync(); }} onclick={activate}>{sum}</button>
+  onblur={e => { if (inside || (e.relatedTarget instanceof Node && popup.contains(e.relatedTarget))) return; focused = pinned = false; void sync(); }} onclick={activate}>{sum}</button>
 <section class="result" id={id} bind:this={popup} popover="manual" aria-label="Digit combinations" data-testid="clue-results"
   onpointerenter={e => { if (e.pointerType === 'mouse') hover(); }}
-  onpointerleave={e => { if (e.pointerType === 'mouse') unhover(); }}>
+  onpointerleave={e => { if (e.pointerType === 'mouse') unhover(); }}
+  onpointerdown={() => { inside = true; setTimeout(() => { inside = false; }, 400); }}
+  onfocusout={e => { const to = e.relatedTarget; if (to instanceof Node && !popup.contains(to) && !trigger.contains(to)) dismiss(); }}>
   {#if visible}
   <strong>{label}</strong>
+  {#if ontoggle}<button type="button" class="mark" aria-pressed={done} data-testid="clue-done" onclick={ontoggle}>{done ? 'Not done' : 'Mark done'}</button>{/if}
   {#if groups.some(g => g.sets.length)}
     {#each groups as g}
       <div class="group">
@@ -76,6 +81,10 @@
   button { border: 0; background: transparent; color: inherit; font: inherit; padding: 0; cursor: pointer; touch-action: manipulation; }
   button:hover, button[aria-expanded=true] { background: color-mix(in srgb, var(--accent) 17%, transparent); border-radius: var(--r-sm); }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  button.done:not(.positioned) { opacity: .4; }
+  button.positioned.done { background: color-mix(in srgb, var(--paper) 70%, transparent); }
+  button.mark { float: right; margin-left: 10px; padding: 1px 7px; border: 1px solid var(--faint); border-radius: var(--r-sm); background: var(--soft); font-size: 12px; }
+  button.mark[aria-pressed=true] { background: color-mix(in srgb, var(--accent) 17%, var(--paper)); }
   button.positioned { position: absolute; z-index: 4; transform: translate(-50%, -50%); color: transparent; border-radius: var(--r-sm); }
   .result { position: fixed; inset: auto; margin: 0; padding: 10px 12px; box-sizing: border-box; max-width: min(300px, calc(100vw - 16px));
     max-height: calc(100dvh - 16px); overflow: auto;

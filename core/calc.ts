@@ -1,5 +1,6 @@
 // The cage and sandwich calculator: which sets of digits can make a killer cage's total or a sandwich
 // clue, and the cages of a puzzle that carry a numeric total. Pure functions, unit tested.
+import { ruleUnits } from './sudoku.ts';
 import type { Puzzle } from './sudoku.ts';
 
 export interface ComboOptions {
@@ -74,8 +75,64 @@ export function cageOf(p: Puzzle, i: number): SumCage | null {
   return list.find(c => c.cells.includes(i)) ?? null;
 }
 
+const seeCache = new WeakMap<Puzzle, Map<number, number[][]>>();
+/** The units of the puzzle (rows, columns, boxes, regions, cages) that hold cell `i`. */
+function unitsHolding(p: Puzzle, i: number): number[][] {
+  let by = seeCache.get(p);
+  if (!by) seeCache.set(p, by = new Map());
+  let list = by.get(i);
+  if (!list) by.set(i, list = ruleUnits(p).filter(u => u.cells.includes(i)).map(u => u.cells));
+  return list;
+}
+/** Whether a unit of cell `i` already holds digit `d` (placed digits only; notes do not count). */
+const seesDigit = (p: Puzzle, cells: number[], i: number, d: number) => unitsHolding(p, i).some(u => u.some(j => cells[j] === d));
+
+/** Whether the digits of `set` can fill the cells of `group` on this board: every digit already placed in the group
+ *  is in the set and none repeats, and the rest of the set can be dealt one each to the empty cells so that no cell gets a
+ *  digit already placed in a unit it belongs to (a bipartite matching of the empty cells to the remaining digits).
+ *  Only placed digits count, not notes. */
+export function canFill(set: number[], group: number[], cells: number[], p: Puzzle): boolean {
+  const placed = group.map(i => cells[i]).filter(Boolean);
+  if (new Set(placed).size !== placed.length || !placed.every(d => set.includes(d))) return false;
+  const empty = group.filter(i => !cells[i]), rest = set.filter(d => !placed.includes(d));
+  if (rest.length !== empty.length) return false;
+  const options = empty.map(i => rest.map((d, k) => seesDigit(p, cells, i, d) ? -1 : k).filter(k => k >= 0));
+  const owner: number[] = Array(rest.length).fill(-1);
+  const place = (c: number, tried: boolean[]): boolean => {
+    for (const k of options[c]) {
+      if (tried[k]) continue;
+      tried[k] = true;
+      if (owner[k] < 0 || place(owner[k], tried)) { owner[k] = c; return true; }
+    }
+    return false;
+  };
+  return empty.every((_, c) => place(c, Array(rest.length).fill(false)));
+}
+/** Where the 1 and the top digit `n` of a sandwich line can still go: a cell holds the digit, or is empty and no unit of it holds it. */
+const canHold = (p: Puzzle, cells: number[], i: number, d: number) => cells[i] === d || (!cells[i] && !seesDigit(p, cells, i, d));
+
+/** The sandwich sets for `sum` still possible on this board, grouped by length like sandwichSets. `line` is the
+ *  clue's row or column of played cells in order. For each place the 1 and the top digit can both be (either way
+ *  round), the cells strictly between them must be fillable by the set (canFill). A length with no such pair, or
+ *  a set no pair admits, is dropped; an empty sandwich needs the two to be able to touch. */
+export function sandwichOptions(sum: number, line: number[], cells: number[], p: Puzzle, n = 9): { length: number; sets: number[][] }[] {
+  const groups = sandwichSets(sum, n);
+  if (!groups.length) return groups;
+  const ends = line.map(i => [canHold(p, cells, i, 1), canHold(p, cells, i, n)] as const);
+  const between = new Map<number, number[][]>();
+  for (let a = 0; a < line.length; a++) for (let b = a + 1; b < line.length; b++) {
+    if (!((ends[a][0] && ends[b][1]) || (ends[a][1] && ends[b][0]))) continue;
+    const list = between.get(b - a - 1) ?? [];
+    list.push(line.slice(a + 1, b));
+    between.set(b - a - 1, list);
+  }
+  return groups
+    .map(g => ({ length: g.length, sets: g.sets.filter(set => (between.get(g.length) ?? []).some(group => canFill(set, group, cells, p))) }))
+    .filter(g => g.sets.length);
+}
+
 /** Whether a combination is still possible given the digits already placed in the cage: each placed digit
- *  is in it, none twice. */
+ *  is in it, none twice. (A quick test on the placed digits alone; canFill also looks at the units.) */
 export function comboFits(combo: number[], placed: number[]): boolean {
   return new Set(placed).size === placed.length && placed.every(d => combo.includes(d));
 }

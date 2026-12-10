@@ -18,7 +18,10 @@ const MAX_BOARDS = 500;
 
 /** A bit per number 1–9 (bit n−1) in `corner` and `center`; `colors` 0 is none, 1–6 index COLORS.
  *  `selection` lists the selected cells, `selected` (the cursor) among them. */
-export interface Board { cells: number[]; corner: number[]; center: number[]; colors: number[]; selected: number; selection: number[]; play: PlayTime }
+export interface Board { cells: number[]; corner: number[]; center: number[]; colors: number[]; selected: number; selection: number[]; play: PlayTime;
+  /** Clues the player has marked done (greyed in the calculator), by key: `cage:<first cell>`, `row:<k>`, `col:<k>`, `sw:<x>,<y>`. Not undoable. */
+  done?: string[] }
+export const MAX_DONE = 200, MAX_DONE_KEY = 40;
 export interface CellState { v: number; c: number; m: number; k: number }
 export interface Edit { i: number; before: CellState; after: CellState }
 export interface History { undo: Edit[][]; redo: Edit[][] }
@@ -74,6 +77,16 @@ export function restart(g: Game): void {
   g.boards[p.id] = b;
   delete g.history[p.id];
 }
+/** Marks a clue done, or not done again (not an undo step). False for a key that is not a short string. */
+export function toggleDone(g: Game, key: string): boolean {
+  if (typeof key !== 'string' || !key || key.length > MAX_DONE_KEY) return false;
+  const b = boardOf(g), at = (b.done ?? []).indexOf(key);
+  if (at >= 0) b.done!.splice(at, 1);
+  else if ((b.done ?? []).length >= MAX_DONE) return false;
+  else { b.done ??= []; b.done.push(key); } // not `(b.done ??= []).push`: on a reactive board that pushes to the raw array, not the proxy
+  return true;
+}
+export const isClueDone = (g: Game, key: string) => !!peekBoard(g).done?.includes(key);
 
 const cellState = (b: Board, i: number): CellState => ({ v: b.cells[i], c: b.corner[i], m: b.center[i], k: b.colors[i] });
 const same = (a: CellState, b: CellState) => a.v === b.v && a.c === b.c && a.m === b.m && a.k === b.k;
@@ -240,7 +253,7 @@ export function serialize(g: Game): string {
   const boards: Record<string, Board> = {};
   for (const [id, b] of Object.entries(g.boards)) {
     const p = findPuzzle(id);
-    if (p && (id === g.puzzleId || b.play.solved || b.play.elapsedMs || !isBlank(b, p))) boards[id] = b;
+    if (p && (id === g.puzzleId || b.play.solved || b.play.elapsedMs || b.done?.length || !isBlank(b, p))) boards[id] = b;
   }
   return JSON.stringify({ version: 1, puzzleId: g.puzzleId, mode: g.mode, variant: g.variant, difficulty: g.difficulty, autoClear: g.autoClear, boards });
 }
@@ -261,7 +274,9 @@ function validBoard(x: any, p: Puzzle): Board | null {
   const selection = [...new Set(picked.filter((i): i is number => Number.isInteger(i) && isActive(p, i as number)))];
   if (!selection.includes(x.selected)) selection.unshift(x.selected);
   const b = { cells: [...x.cells], corner: [...x.corner], center: [...x.center], colors: [...x.colors], selected: x.selected, selection };
-  return { ...b, play: restorePlayTime(x.play, !isBlank(b, p), playVerdict(b.cells, p) === 'solved') };
+  // Done clues: an old save has none; a bad one keeps its short, distinct strings, up to a limit.
+  const done: string[] = Array.isArray(x.done) ? [...new Set<string>(x.done.filter((k: unknown): k is string => typeof k === 'string' && k.length > 0 && k.length <= MAX_DONE_KEY))].slice(0, MAX_DONE) : [];
+  return { ...b, ...(done.length ? { done } : {}), play: restorePlayTime(x.play, !isBlank(b, p), playVerdict(b.cells, p) === 'solved') };
 }
 
 /** A saved game. Null when the text is not one; boards that do not hold up are dropped, the rest kept. */
