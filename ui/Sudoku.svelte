@@ -4,7 +4,7 @@
   import type { Snapshot } from './adapters.ts';
   import { CATALOG, CUSTOM_PREFIX, VARIANT_LABEL, VARIANT_RULE, clueList, customPuzzle, filtered, findPuzzle, gridText, hintable, padPuzzle, related, chessRelated, playVerdict, violations } from '../core/sudoku.ts';
   import type { Puzzle } from '../core/sudoku.ts';
-  import { COLORS, MODES, addToSelection, choose, effectiveMode, enter, erase, hasNoteOnAll, isClueDone, isDone, next, notesOf, peekBoard, puzzleOf, redo, restart, select as selectCell, selectAll, setAutoClear, setColor, toggleDone, toggleNote, toggleSelection, undo } from '../core/sudoku-game.ts';
+  import { COLORS, MODES, addToSelection, choose, effectiveMode, enter, erase, hasNoteOnAll, isClueDone, isDone, next, notesOf, peekBoard, puzzleOf, redo, restart, select as selectCell, selectAll, setAutoClear, setColor, setRuleOut, toggleDone, toggleNote, toggleSelection, undo } from '../core/sudoku-game.ts';
   import { formatTime } from '../core/play-time.ts';
   import type { Mode } from '../core/sudoku-game.ts';
   import { hint as nextHint } from '../core/hint.ts';
@@ -47,6 +47,7 @@
   const doneKeys = $derived(new Set(board.done ?? []));
   function markDone(key: string) { if (toggleDone(game, key)) save(); }
   function toggleAutoClear() { setAutoClear(game, !game.autoClear); save(); }
+  function toggleRuleOut() { setRuleOut(game, !game.ruleOut); save(); }
   const rules = $derived(violations(board.cells, puzzle));
   const bad = $derived(new Set(rules.flatMap(v => v.cells)));
   const done = $derived(isDone(game));
@@ -379,7 +380,7 @@
 
 {#snippet cageCalc(c: typeof cages[number], x: number, y: number)}
   <ClueCalc sum={c.sum} digits={digitsOf(puzzle)} size={c.cells.length} done={doneKeys.has(`cage:${c.cells[0]}`)} ontoggle={() => markDone(`cage:${c.cells[0]}`)}
-    options={() => [{ length: c.cells.length, sets: killerCombos(c.sum, c.cells.length, { digits: digitsOf(puzzle) }).filter(set => canFill(set, c.cells, board.cells, puzzle)) }]}
+    options={game.ruleOut ? () => [{ length: c.cells.length, sets: killerCombos(c.sum, c.cells.length, { digits: digitsOf(puzzle) }).filter(set => canFill(set, c.cells, board.cells, puzzle)) }] : undefined}
     label={`Killer cage sum ${c.sum} in ${c.cells.length} cells`} style={clueTarget(x, y, .49, .43)} />
 {/snippet}
 
@@ -439,7 +440,7 @@
         {@const line = sp.sandwichLines[k].cells}
         {@const key = `sw:${t.x},${t.y}`}
         <ClueCalc sum={Number(t.text)} digits={sp.digits} label={`Sandwich sum ${Number(t.text)}`} style={clueTarget(t.x, t.y, .79, .79)}
-          done={doneKeys.has(key)} ontoggle={() => markDone(key)} options={() => sandwichOptions(Number(t.text), line, board.cells, puzzle, sp.digits)} />
+          done={doneKeys.has(key)} ontoggle={() => markDone(key)} options={game.ruleOut ? () => sandwichOptions(Number(t.text), line, board.cells, puzzle, sp.digits) : undefined} />
       {/each}
       {#each activeCellsList as i}{@render cell(i)}{/each}
     </div>
@@ -447,9 +448,9 @@
   <div class="frame" class:sandwich={hasSandwich} class:littlekiller={puzzle.variant === 'littlekiller'}>
     {#if hasSandwich}
       <div class="cluecols">{#each puzzle.colSandwich as s, k}{#if s == null}<span></span>{:else}<ClueCalc sum={s} digits={digitsOf(puzzle)} label={`Column ${k + 1} sandwich sum ${s}`}
-        done={doneKeys.has(`col:${k}`)} ontoggle={() => markDone(`col:${k}`)} options={() => sandwichOptions(s, Array.from({ length: 9 }, (_, r) => r * 9 + k), board.cells, puzzle)} />{/if}{/each}</div>
+        done={doneKeys.has(`col:${k}`)} ontoggle={() => markDone(`col:${k}`)} options={game.ruleOut ? () => sandwichOptions(s, Array.from({ length: 9 }, (_, r) => r * 9 + k), board.cells, puzzle) : undefined} />{/if}{/each}</div>
       <div class="cluerows">{#each puzzle.rowSandwich as s, k}{#if s == null}<span></span>{:else}<ClueCalc sum={s} digits={digitsOf(puzzle)} label={`Row ${k + 1} sandwich sum ${s}`}
-        done={doneKeys.has(`row:${k}`)} ontoggle={() => markDone(`row:${k}`)} options={() => sandwichOptions(s, Array.from({ length: 9 }, (_, c) => k * 9 + c), board.cells, puzzle)} />{/if}{/each}</div>
+        done={doneKeys.has(`row:${k}`)} ontoggle={() => markDone(`row:${k}`)} options={game.ruleOut ? () => sandwichOptions(s, Array.from({ length: 9 }, (_, c) => k * 9 + c), board.cells, puzzle) : undefined} />{/if}{/each}</div>
     {/if}
     <div class="gridbox">
       <div class="grid" role="group" aria-label="Sudoku board" bind:this={grid}>
@@ -543,6 +544,7 @@
     {/if}
   </div>
   <label class="auto-clear"><input type="checkbox" role="switch" checked={game.autoClear} onchange={toggleAutoClear} /> Auto-clear notes</label>
+  <label class="auto-clear"><input type="checkbox" role="switch" checked={game.ruleOut} onchange={toggleRuleOut} data-testid="rule-out" /> Hide combinations the board rules out</label>
     <details class="helper-controls enter">
       <summary>Sudoku helper</summary>
       {#if lessonLinks.length || hintSection}
@@ -551,7 +553,7 @@
           {#each lessonLinks as id}<button class="lesson-link" type="button" onclick={() => learn(id)}>{titles.get(id)}</button>{/each}
         </div>
       {/if}
-      <Helper digits={digitsOf(puzzle)} cell={coord(puzzle, board.selected)} cage={helperCage} />
+      <Helper digits={digitsOf(puzzle)} cell={coord(puzzle, board.selected)} cage={helperCage} ruleOut={game.ruleOut} />
     </details>
   <details class="enter">
     <summary>Enter a puzzle</summary>

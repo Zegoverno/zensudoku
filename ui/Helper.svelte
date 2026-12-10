@@ -2,8 +2,8 @@
   import { canFill, digitsIn, killerCombos, sandwichSets } from '../core/calc.ts';
   import type { Puzzle } from '../core/sudoku.ts';
 
-  let { digits = 9, cell = '', cage = null }: {
-    digits?: number; cell?: string; cage?: { sum: number; size: number; cells: number[]; board: number[]; puzzle: Puzzle } | null;
+  let { digits = 9, cell = '', cage = null, ruleOut = false }: {
+    digits?: number; ruleOut?: boolean; cell?: string; cage?: { sum: number; size: number; cells: number[]; board: number[]; puzzle: Puzzle } | null;
   } = $props();
   let sum = $state<number | undefined>(17), size = $state<number | undefined>(3);
   let include = $state(''), exclude = $state('');
@@ -20,10 +20,10 @@
     <h2>Selected cage</h2>
     {#if cage}
       <p>{cell} · {cage.sum} in {cage.size} {cage.size === 1 ? 'cell' : 'cells'}</p>
-      <p>Placed: {placed.join(', ') || 'none'}. Crossed-out combinations cannot fill the cage: they miss a placed digit, or a cell is left with no digit it can take.</p>
+      <p>Placed: {placed.join(', ') || 'none'}.{#if ruleOut} Crossed-out combinations cannot fill the cage: they miss a placed digit, or a cell is left with no digit it can take.{/if}</p>
       <ul class="sets">
         {#each selected as set}
-          <li>{#if canFill(set, cage.cells, cage.board, cage.puzzle)}{print(set)}{:else}<s aria-label={print(set) + ' (impossible)'}>{print(set)}</s>{/if}</li>
+          <li>{#if !ruleOut || canFill(set, cage.cells, cage.board, cage.puzzle)}{print(set)}{:else}<s aria-label={print(set) + ' (impossible)'}>{print(set)}</s>{/if}</li>
         {:else}<li>No combinations.</li>{/each}
       </ul>
     {:else}
