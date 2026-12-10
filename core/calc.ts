@@ -85,6 +85,8 @@ function unitsHolding(p: Puzzle, i: number): number[][] {
   return list;
 }
 /** Whether a unit of cell `i` already holds digit `d` (placed digits only; notes do not count). */
+export const seesDigitAt = (p: Puzzle, cells: number[], i: number, d: number) =>
+  seesDigit(p, cells, i, d);
 const seesDigit = (p: Puzzle, cells: number[], i: number, d: number) => unitsHolding(p, i).some(u => u.some(j => cells[j] === d));
 
 /** Whether the digits of `set` can fill the cells of `group` on this board: every digit already placed in the group

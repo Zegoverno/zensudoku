@@ -19,7 +19,7 @@ const MAX_BOARDS = 500;
 /** A bit per number 1–9 (bit n−1) in `corner` and `center`; `colors` 0 is none, 1–6 index COLORS.
  *  `selection` lists the selected cells, `selected` (the cursor) among them. */
 export interface Board { cells: number[]; corner: number[]; center: number[]; colors: number[]; selected: number; selection: number[]; play: PlayTime;
-  /** Clues the player has marked done (greyed in the calculator), by key: `cage:<first cell>`, `row:<k>`, `col:<k>`, `sw:<x>,<y>`. Not undoable. */
+  /** Clues the player has marked done (greyed in the calculator), by key: `cage:<first cell>`, `row:<k>`, `col:<k>`, `sw:<x>,<y>`, `oc:<x>,<y>` (any other outside clue). Not undoable. */
   done?: string[] }
 export const MAX_DONE = 200, MAX_DONE_KEY = 40;
 export interface CellState { v: number; c: number; m: number; k: number }

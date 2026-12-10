@@ -341,14 +341,23 @@ try {
   await page.locator('[data-id="example-classic"]').click();
   assert.equal(await page.locator(`[data-cell="${cell}"]`).getAttribute('data-value'), sol);
 
-  // Generic numeric artwork is inert; the same number is actionable with explicit sandwich rules.
+  // Any number outside the grid is a clue that can be marked done; with explicit sandwich rules it also lists sums.
   await page.setViewportSize({ width: 1100, height: 850 });
   for (const source of [SANDWICH_SOURCE, SANDWICH_RULE_SOURCE]) {
     if (!await padBox.isVisible()) await page.getByText('Import a SudokuPad puzzle', { exact: true }).click();
     await padBox.fill(source);
     await page.getByRole('button', { name: 'Import' }).click();
     await page.getByTestId('pad-drawing').waitFor();
-    assert.equal(await page.getByTestId('clue-calculator').count(), source === SANDWICH_RULE_SOURCE ? 1 : 0);
+    assert.equal(await page.getByTestId('clue-calculator').count(), 1);
+    if (source === SANDWICH_SOURCE) {
+      const plain = page.getByRole('button', { name: 'Clue 5' });
+      await plain.click();
+      const popup = page.locator('[data-testid=clue-results]:popover-open');
+      await popup.getByRole('button', { name: 'Mark done' }).click();
+      await page.getByRole('button', { name: 'Clue 5 (done)' }).waitFor();
+      assert.doesNotMatch(await popup.textContent(), /\+/);
+      await page.keyboard.press('Escape');
+    }
   }
   const sandwich = page.getByRole('button', { name: 'Sandwich sum 5' });
   const sandwichResults = page.locator('[data-testid=clue-results]:popover-open');

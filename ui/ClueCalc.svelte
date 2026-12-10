@@ -4,9 +4,9 @@
 
   /** `options` gives the digit sets still possible on the board (grouped by length); without it every set shows.
    *  `done` greys the clue; `ontoggle` marks it done or not (the popup has the button). */
-  let { sum, digits, size, options, label, style, done = false, ontoggle }: {
+  let { sum, digits, size, options, label, style, done = false, ontoggle, combos = true }: {
     sum: number; digits: number; size?: number; options?: () => { length: number; sets: number[][] }[]; label: string; style?: string;
-    done?: boolean; ontoggle?: () => void;
+    done?: boolean; ontoggle?: () => void; /** False for a clue whose rule is not known here: the popup only marks it done. */ combos?: boolean;
   } = $props();
   const id = $props.id();
   let trigger: HTMLButtonElement, popup: HTMLElement;
@@ -19,7 +19,7 @@
   function unhover() { leave = setTimeout(() => { hovered = false; void sync(); }, 120); }
 
   // Worked out only while the popup is open: every clue of a board would otherwise match on each change.
-  const groups = $derived(!visible ? [] : options ? options() : size === undefined ? sandwichSets(sum, digits) : [{ length: size, sets: killerCombos(sum, size, { digits }) }]);
+  const groups = $derived(!visible || !combos ? [] : options ? options() : size === undefined ? sandwichSets(sum, digits) : [{ length: size, sets: killerCombos(sum, size, { digits }) }]);
 
   async function sync() {
     visible = hovered || focused || pinned;
@@ -64,7 +64,9 @@
   {#if visible}
   <strong>{label}</strong>
   {#if ontoggle}<button type="button" class="mark" aria-pressed={done} data-testid="clue-done" onclick={ontoggle}>{done ? 'Not done' : 'Mark done'}</button>{/if}
-  {#if groups.some(g => g.sets.length)}
+  {#if !combos}
+    <div><small>Mark it done once you have used it.</small></div>
+  {:else if groups.some(g => g.sets.length)}
     {#each groups as g}
       <div class="group">
         {#if size === undefined}<small>{g.length} between {1} and {digits}</small>{/if}
