@@ -172,6 +172,9 @@ try {
   await shot(page, 'pwa-digit-focus');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.grid button.focused').count(), 0, 'Esc clears the focus');
+  await page.keyboard.press('Alt+Numpad1');
+  assert.ok((await at.getAttribute('class')).includes('focused'), 'Alt+keypad 1 focuses 1 too');
+  await page.keyboard.press('Escape');
   const pad2 = page.locator('.digits button').nth(1);
   await pad2.hover(); await page.mouse.down(); await page.waitForTimeout(600); await page.mouse.up();
   assert.ok((await at.getAttribute('class')).includes('focused'), 'a long press on 2 focuses 2 (center note)');
