@@ -16,6 +16,7 @@
   import { hintLesson, variantLessons } from '../core/learning.ts';
   import Helper from './Helper.svelte';
   import ClueCalc from './ClueCalc.svelte';
+  import { positionClues, positionOptions } from '../core/position-sums.ts';
   import { cageOf, canFill, killerCombos, sandwichOptions, sumCages } from '../core/calc.ts';
   import LibraryPicker from './LibraryPicker.svelte';
   import type { LibraryItem, LibraryList, LibrarySource } from './adapters.ts';
@@ -107,6 +108,9 @@
   const cages = $derived(sumCages(puzzle));
   const canNext = $derived(choices.length > 0 && !(choices.length === 1 && choices[0].id === puzzle.id));
   const clues = $derived(clueList(puzzle));
+  // Outside clues that are not sandwich sums: Position Sums get their combinations, any other is at least checkable.
+  const positions = $derived(positionClues(puzzle));
+  const otherClues = $derived(sp ? sp.outsideClues.filter(c => !sp.sandwichClues.includes(c.text)) : []);
   const hasSandwich = $derived(puzzle.rowSandwich.some(v => v != null) || puzzle.colSandwich.some(v => v != null));
   const cageAt = $derived(new Map(puzzle.cages.flatMap(c => c.cells.map(i => [i, c] as const))));
   const cageLabel = $derived(new Map(puzzle.cages.map(c => [Math.min(...c.cells), c.sum] as const)));
@@ -441,6 +445,14 @@
         {@const key = `sw:${t.x},${t.y}`}
         <ClueCalc sum={Number(t.text)} digits={sp.digits} label={`Sandwich sum ${Number(t.text)}`} style={clueTarget(t.x, t.y, .79, .79)}
           done={doneKeys.has(key)} ontoggle={() => markDone(key)} options={game.ruleOut ? () => sandwichOptions(Number(t.text), line, board.cells, puzzle, sp.digits) : undefined} />
+      {/each}
+      {#each otherClues as c}
+        {@const pc = positions.find(q => q.clue === c)}
+        {@const key = `oc:${c.text.x},${c.text.y}`}
+        <ClueCalc sum={c.sum} digits={sp.digits} size={pc ? 2 : undefined} combos={!!pc} style={clueTarget(c.text.x, c.text.y, .79, .79)}
+          label={pc ? `${pc.kind === 'ab' ? 'A + B' : 'Digits at A and B'} = ${c.sum}, ${pc.name}` : `Clue ${c.sum}`}
+          done={doneKeys.has(key)} ontoggle={() => markDone(key)}
+          options={pc ? () => positionOptions(pc, positions, puzzle, game.ruleOut ? board.cells : undefined) : undefined} />
       {/each}
       {#each activeCellsList as i}{@render cell(i)}{/each}
     </div>

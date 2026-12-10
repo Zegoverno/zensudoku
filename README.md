@@ -50,6 +50,11 @@ Givens are protected. A repeated digit, or a broken
 variant rule, marks the cells and says why. A finished board is locked. **Hint** points at one
 cell (a naked or hidden single) and explains it; it never places the digit.
 
+Every number outside a SudokuPad grid is a clue: tap it to **Mark done**, so you can see which clues you have used.
+Position Sums puzzles (the first two cells from a side are A and B; the clue next to the grid is A + B, the one beyond it the
+sum of the digits at positions A and B) also list the two-digit pairs for each clue, check the sums as you fill, and count as
+solved when the full grid breaks none.
+
 **Enter a puzzle** takes 81 characters, row by row: digits 1–9, `.` or `0` for a blank. It is played
 only if it has exactly one solution, and it stays in the puzzle list.
 

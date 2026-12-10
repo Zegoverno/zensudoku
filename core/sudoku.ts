@@ -10,6 +10,7 @@
 import raw from './catalog.json';
 import { digitsOf, extraClues, extraViolations, geometryUnits, isActive, parseExtra, sizeOf } from './sudoku-extra.ts';
 import type { ExtraRules } from './sudoku-extra.ts';
+import { positionOnly, positionViolations } from './position-sums.ts';
 import { parseSudokuPad, solveUnits } from './sudokupad.ts';
 
 export type Variant = 'classic' | 'diagonal' | 'killer' | 'sandwich' | 'thermo' | 'consecutive' | 'nonconsecutive' | 'arrow' | 'renban' | 'kropki' | 'littlekiller' | 'jigsaw' | 'samurai' | 'sudokupad';
@@ -77,7 +78,7 @@ const pairKey = (a: number, b: number) => (a < b ? a * 81 + b : b * 81 + a);
 const isAdjacent = (a: number, b: number): boolean => { const lo = Math.min(a, b), hi = Math.max(a, b); return hi - lo === 9 || (hi - lo === 1 && lo % 9 < 8); };
 
 // ---- rules ----
-export type Rule = 'row' | 'column' | 'box' | 'diagonal' | 'cage' | 'sandwich' | 'thermo' | 'consecutive' | 'nonconsecutive' | 'arrow' | 'renban' | 'kropki' | 'littlekiller' | 'region' | 'shape';
+export type Rule = 'row' | 'column' | 'box' | 'diagonal' | 'cage' | 'sandwich' | 'thermo' | 'consecutive' | 'nonconsecutive' | 'arrow' | 'renban' | 'kropki' | 'littlekiller' | 'region' | 'shape' | 'position';
 export interface Violation { rule: Rule; cells: number[]; message: string }
 
 interface Unit { rule: Rule; label: string; cells: number[] }
@@ -151,6 +152,7 @@ export function violations(cells: number[], p: Rules = CLASSIC): Violation[] {
     const v = sandwichViolation(cells, l.cells, l.sum, l.name, l.n);
     if (v) out.push(v);
   }
+  out.push(...positionViolations(cells, p));
   for (const t of p.thermometers) for (let a = 0; a < t.length; a++) {
     const va = cells[t[a]];
     if (!va) continue;
@@ -198,6 +200,8 @@ export function playVerdict(cells: number[], p: Puzzle): Verdict {
   if (!pad) return result;
   // A puzzle whose only rules are classic ones and sandwich sums is fully checked here (the sums are violations).
   if (result === 'full' && !pad.solution && pad.sandwichOnly && pad.sandwichLines.length) return 'solved';
+  // Likewise a Position Sums puzzle: its sums are checked as violations.
+  if (result === 'full' && !pad.solution && positionOnly(p)) return 'solved';
   if (result !== 'solved') return result;
   if (pad.solution) return pad.active.some(i => pad.solution![i] < 0) ? (verdict(cells, { ...p, pad: { ...pad, solution: null } }) === 'open' ? 'open' : 'full') : 'solved';
   return pad.rules.every(rule => /^(normal|standard|classic) sudoku rules apply\.?$/i.test(rule.trim())) ? 'solved' : 'full';

@@ -142,6 +142,8 @@ function expand(x: unknown): unknown {
 // ---- the model ----
 export type Seg = [number, number, number, number];
 export interface PadText { x: number; y: number; text: string; size: number; fill: string; stroke: string; strokeWidth: number; anchor: 'middle' | 'start'; angle: number; /** A box behind the text (a cage label's). */ background?: string }
+/** A number outside the grid beside one row or column of it. */
+export interface OutsideClue { text: PadText; sum: number; side: 'top' | 'bottom' | 'left' | 'right'; depth: number; cells: number[] }
 export interface PadRect {
   x: number; y: number; w: number; h: number; rx: number; angle: number;
   fill: string; stroke: string; strokeWidth: number; opacity: number; fillOpacity: number; strokeOpacity: number;
@@ -184,6 +186,9 @@ export interface PadModel {
   sandwichLines: { sum: number; cells: number[] }[];
   /** The rules say nothing but classic rules and that outside clues are sandwich sums: the sums are the whole puzzle. */
   sandwichOnly: boolean;
+  /** Every number outside the played area in line with a row or column of it (sandwich clues too): `cells` are that
+   *  row's or column's played cells read from the clue's side, `depth` is 1 for the clue next to the grid, 2 beyond it. */
+  outsideClues: OutsideClue[];
   /** The drawing's extent, in cell units. */
   bounds: { x: number; y: number; w: number; h: number };
 }
@@ -413,6 +418,20 @@ export function buildModel(p: Record<string, unknown>): PadModel | string {
     else for (let k = r0; k <= r1; k++) cells.push(at(k, c));
     return { sum: Number(t.text), cells };
   });
+  const outsideClues: OutsideClue[] = [];
+  for (const t of [...over.map(r => r.text).filter((t): t is PadText => !!t), ...outsideGivens]) {
+    if (t.angle || !/^\s*\d{1,3}\s*$/.test(t.text)) continue;
+    const r = Math.floor(t.y), c = Math.floor(t.x);
+    const side = r >= r0 && r <= r1 ? (c < c0 ? 'left' : c > c1 ? 'right' : null) : c >= c0 && c <= c1 ? (r < r0 ? 'top' : r > r1 ? 'bottom' : null) : null;
+    if (!side) continue;
+    const cells: number[] = [];
+    if (side === 'left' || side === 'right') for (let k = c0; k <= c1; k++) cells.push(at(r, k));
+    else for (let k = r0; k <= r1; k++) cells.push(at(k, c));
+    if (cells.some(i => !activeSet.has(i))) continue;
+    if (side === 'right' || side === 'bottom') cells.reverse();
+    const depth = side === 'left' ? c0 - c : side === 'right' ? c - c1 : side === 'top' ? r0 - r : r - r1;
+    outsideClues.push({ text: t, sum: Number(t.text), side, depth, cells });
+  }
   const cages: PadCage[] = [];
   for (const cage of list(p.cages).map(obj)) {
     const cells = list(cage.cells).map(rc => Array.isArray(rc) ? [num(rc[0], NaN), num(rc[1], NaN)] as [number, number] : null)
@@ -472,7 +491,7 @@ export function buildModel(p: Record<string, unknown>): PadModel | string {
   return {
     rows, cols, digits, givens, active, units, origin: [r0, c0], grid: gridRect,
     title: meta.title ?? '', author: meta.author ?? '', rules: meta.rules.filter(Boolean), solution, video, classic, chess,
-    under, lines: paths, cages, regionEdges, over, outsideGivens, sandwichClues, sandwichLines, sandwichOnly: sandwichRules && sandwichLines.length > 0,
+    under, lines: paths, cages, regionEdges, over, outsideGivens, sandwichClues, sandwichLines, sandwichOnly: sandwichRules && sandwichLines.length > 0, outsideClues,
     bounds: { x: x0 - m, y: y0 - m, w: x1 - x0 + 2 * m, h: y1 - y0 + 2 * m },
   };
 }
